@@ -1,0 +1,665 @@
+{
+  "name": "Alert on Kalshi vs Polymarket odds gaps with Apify, Google Sheets and Slack",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Kalshi vs Polymarket odds gap alerts\n\nGet a Slack alert and a sheet row when the same question is priced differently on Kalshi and Polymarket. For prediction-market traders and researchers who watch both venues.\n\n### How it works\n1. Every hour, the Apify **Kalshi & Polymarket Scraper** pulls live YES prices for markets that match your search on both venues and pairs up the same question across them.\n2. **Score matched pairs** works out the price gap and the edge of buying YES on one venue and NO on the other, then takes off your fee buffer. Pairs with low match confidence, low volume or close times far apart are dropped.\n3. **Skip gaps already alerted** stops repeats: a gap alerts again only on a new day or after it widens by your step.\n4. New gaps go to Google Sheets and to Slack as one message.\n\n### Setup\n- Apify API key credential. The scraper bills per market returned; prices are on its Store page: https://apify.com/clearstream/kalshi-polymarket-scraper. A run returns at most 2 x maxMarketsPerVenue markets.\n- Google Sheets credential and a sheet with a tab named like `sheetTabName`.\n- Slack credential and the channel ID.\n- Fill in every field in **Set alert settings**.\n\n### Community node\n- Uses Apify's verified community node **@apify/n8n-nodes-apify**, tested with version 0.10.0 on n8n 2.50.12.\n- Self-hosted: install it from **Settings > Community Nodes**. n8n Cloud: search \"Apify\" on the canvas and add it (verified community nodes must be turned on in the Cloud Admin Panel).\n- Guide: https://docs.apify.com/platform/integrations/n8n\n\n### Customization\n- Change `searchQuery` (Fed, Bitcoin, NBA, election) or leave it blank for the top-volume markets.\n- Raise `minGapBps` for fewer alerts. Set `feeBufferBps` to the total fees you pay per pair (1 bp = 0.01 cent per $1 contract).\n- Swap Slack for Telegram, Discord or email.\n\nMatching is by title, so similar questions can settle differently. Check both venues' rules before trading. This is not financial advice.",
+        "height": 900,
+        "width": 500
+      },
+      "id": "d6f554c1-9e65-56b1-a8c1-efcffe2c196a",
+      "name": "Overview",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -560,
+        -200
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 1. Schedule and settings\nRuns every hour. All thresholds, the search and your sheet and channel IDs live in one node.",
+        "height": 300,
+        "width": 520,
+        "color": 7
+      },
+      "id": "118b7f6c-b9c5-5176-8d8f-0feb39b9f6d9",
+      "name": "Section 1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -40,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 2. Scrape both venues\nThe Apify scraper returns each market with its match on the other venue. A failed run goes to the warning branch.",
+        "height": 300,
+        "width": 300,
+        "color": 7
+      },
+      "id": "ae9bf429-7b5a-5ebe-80a7-0252a7fdd44b",
+      "name": "Section 2",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        500,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 3. Score and filter\nPairs each matched question once, computes gap and after-fee edge, then drops repeats already sent.",
+        "height": 300,
+        "width": 460,
+        "color": 7
+      },
+      "id": "353e8c5e-ba13-52af-ac80-f47622b99e54",
+      "name": "Section 3",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        820,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 4. Log and alert\nEvery new gap gets a sheet row; Slack gets one message with the biggest gaps first.",
+        "height": 460,
+        "width": 460,
+        "color": 7
+      },
+      "id": "f4813ae8-a70a-5817-9e5f-d70246df0c2b",
+      "name": "Section 4",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        1300,
+        -40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "### Replace placeholders\nPut your Google Sheet ID, tab name and Slack channel ID here before activating.",
+        "height": 110,
+        "width": 300,
+        "color": 3
+      },
+      "id": "1f91e63f-22d3-5ccc-a8d1-e13521dff7d8",
+      "name": "Warning: placeholders",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "0faa4d1d-e359-5b7e-808d-34b037bb5466",
+      "name": "Run every hour",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "eac083e5-866a-5556-9f95-e351344bc32f",
+              "name": "searchQuery",
+              "type": "string",
+              "value": "Fed"
+            },
+            {
+              "id": "22cbb898-ffe5-5d08-bf4b-f382113c0051",
+              "name": "maxMarketsPerVenue",
+              "type": "number",
+              "value": 40
+            },
+            {
+              "id": "fc9090c0-a489-58fb-904d-71e4a89175b7",
+              "name": "minVolume24hUsd",
+              "type": "number",
+              "value": 250
+            },
+            {
+              "id": "fd45b886-9f9e-501a-b65c-b59bacc39d7e",
+              "name": "onlyNewItems",
+              "type": "boolean",
+              "value": true
+            },
+            {
+              "id": "91e574ba-b02a-5926-b26d-9b2b6cc7e31b",
+              "name": "minSimilarity",
+              "type": "number",
+              "value": 0.9
+            },
+            {
+              "id": "a939074b-d4ec-5070-92d7-93370c8272fa",
+              "name": "minGapBps",
+              "type": "number",
+              "value": 100
+            },
+            {
+              "id": "1d2a415f-3884-528b-92cc-5c5b78f9141a",
+              "name": "feeBufferBps",
+              "type": "number",
+              "value": 150
+            },
+            {
+              "id": "26f56f26-c18e-5f2a-857f-24298ed86c4f",
+              "name": "maxCloseGapHours",
+              "type": "number",
+              "value": 36
+            },
+            {
+              "id": "eee3f183-210f-5d82-9ddc-ee0dbfa9c236",
+              "name": "realertStepBps",
+              "type": "number",
+              "value": 100
+            },
+            {
+              "id": "c1222f5f-244e-5ec5-a5bb-82b68459f1f4",
+              "name": "maxAlertsPerMessage",
+              "type": "number",
+              "value": 10
+            },
+            {
+              "id": "4e63be69-4321-595a-9687-7087a76bf2a5",
+              "name": "googleSheetId",
+              "type": "string",
+              "value": "YOUR_GOOGLE_SHEET_ID"
+            },
+            {
+              "id": "e4d933c1-b616-5b75-bfe2-3b0530155f3c",
+              "name": "sheetTabName",
+              "type": "string",
+              "value": "Gap log"
+            },
+            {
+              "id": "46aadc52-a30a-53af-807e-980f603a7b86",
+              "name": "slackChannelId",
+              "type": "string",
+              "value": "YOUR_SLACK_CHANNEL_ID"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "f6f0d94e-fd77-5fe2-9a9d-860251c36a7b",
+      "name": "Set alert settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "Run actor and get dataset",
+        "actorId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "WUwgePX2wHEhER4OM",
+          "cachedResultName": "Kalshi & Polymarket Scraper (clearstream/kalshi-polymarket-scraper)",
+          "cachedResultUrl": "https://console.apify.com/actors/WUwgePX2wHEhER4OM/input"
+        },
+        "customBody": "={\n  \"venues\": [\"kalshi\", \"polymarket\"],\n  \"searchQuery\": {{ JSON.stringify($json.searchQuery) }},\n  \"maxMarketsPerVenue\": {{ $json.maxMarketsPerVenue }},\n  \"minVolume24hUsd\": {{ $json.minVolume24hUsd }},\n  \"onlyNewItems\": {{ $json.onlyNewItems }},\n  \"matchCrossVenueArbitrage\": true,\n  \"includeOrderbook\": false\n}"
+      },
+      "id": "87091fe8-0420-5c47-a38a-ab7991327f89",
+      "name": "Scrape Kalshi and Polymarket",
+      "type": "@apify/n8n-nodes-apify.apify",
+      "typeVersion": 1,
+      "position": [
+        560,
+        300
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Turns the Kalshi & Polymarket scraper's rows into one scored row per matched question.\n// Each matched pair shows up twice in the scraper output (once per venue), so pairs are keyed and kept once.\n// When \"only new items\" is on, one side of a pair can be missing from the run; the match record still carries\n// the other side's mid price and the scraper's own edge, so the pair is scored from that instead.\nfunction scorePairs(records, s, nowIso) {\n  const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);\n  const bps = (p) => Math.round(p * 10000);\n  const byKey = new Map();\n  for (const r of records) {\n    if (r && r.venue && r.marketId) byKey.set(`${r.venue}:${r.marketId}`, r);\n  }\n\n  const pairs = new Map();\n  for (const r of records) {\n    const m = r && r.crossVenueMatch;\n    if (!m || !m.matchedVenue || m.matchedVenue === r.venue) continue;\n    const other = byKey.get(`${m.matchedVenue}:${m.matchedMarketId}`) || null;\n    const k = r.venue === 'kalshi' ? r : other;\n    const p = r.venue === 'polymarket' ? r : other;\n    const kalshiId = r.venue === 'kalshi' ? r.marketId : m.matchedMarketId;\n    const polyId = r.venue === 'polymarket' ? r.marketId : m.matchedMarketId;\n    const pairKey = `${kalshiId}|${polyId}`;\n    if (pairs.has(pairKey)) continue; // the same pair seen from the other venue's row\n\n    const kMid = num(k && k.yesMidProb) ?? (r.venue === 'polymarket' ? num(m.matchedYesMidProb) : null);\n    const pMid = num(p && p.yesMidProb) ?? (r.venue === 'kalshi' ? num(m.matchedYesMidProb) : null);\n    const gapBps = kMid !== null && pMid !== null ? Math.abs(bps(kMid - pMid)) : num(m.probabilityDiffBps);\n\n    // Raw edge of holding YES on one venue and NO on the other (pays $1 either way), before fees.\n    const kBid = num(k && k.yesBidProb), kAsk = num(k && k.yesAskProb);\n    const pBid = num(p && p.yesBidProb), pAsk = num(p && p.yesAskProb);\n    let rawEdgeBps = num(m.impliedArbEdgeBps);\n    let cheaperYesVenue = null;\n    let suggestedTrade = '';\n    if (kBid !== null && kAsk !== null && pBid !== null && pAsk !== null) {\n      const yesOnKalshi = bps(pBid - kAsk); // buy YES on Kalshi at its ask, buy NO on Polymarket at 1 - its YES bid\n      const yesOnPoly = bps(kBid - pAsk);   // buy YES on Polymarket at its ask, buy NO on Kalshi at 1 - its YES bid\n      if (yesOnKalshi >= yesOnPoly) {\n        rawEdgeBps = yesOnKalshi;\n        cheaperYesVenue = 'kalshi';\n        suggestedTrade = `Buy YES on Kalshi at ${kAsk}, buy NO on Polymarket at ${+(1 - pBid).toFixed(4)}`;\n      } else {\n        rawEdgeBps = yesOnPoly;\n        cheaperYesVenue = 'polymarket';\n        suggestedTrade = `Buy YES on Polymarket at ${pAsk}, buy NO on Kalshi at ${+(1 - kBid).toFixed(4)}`;\n      }\n    }\n    const netEdgeBps = rawEdgeBps === null ? null : rawEdgeBps - s.feeBufferBps;\n\n    const vols = [k, p].filter(Boolean).map((x) => num(x.volume24hUsd)).filter((v) => v !== null);\n    const minVolume24hUsd = vols.length ? Math.min(...vols) : null;\n    const closes = [k, p].filter(Boolean).map((x) => Date.parse(x.closeTimeUtc)).filter((t) => Number.isFinite(t));\n    const closeGapHours = closes.length === 2 ? Math.abs(closes[0] - closes[1]) / 3.6e6 : null;\n    const hours = [k, p].filter(Boolean).map((x) => num(x.hoursToClose)).filter((v) => v !== null);\n\n    const reasons = [];\n    if (!(num(m.similarityScore) >= s.minSimilarity)) reasons.push('similarity');\n    if (minVolume24hUsd !== null && minVolume24hUsd < s.minVolume24hUsd) reasons.push('volume');\n    if (closeGapHours !== null && closeGapHours > s.maxCloseGapHours) reasons.push('close times differ');\n    const executable = netEdgeBps !== null && netEdgeBps > 0;\n    if (!executable && !(gapBps !== null && gapBps >= s.minGapBps)) reasons.push('gap too small');\n\n    const day = String(nowIso).slice(0, 10);\n    const signal = executable ? 'EXECUTABLE' : 'PRICE GAP';\n    const bucket = Math.floor((executable ? netEdgeBps : gapBps || 0) / s.realertStepBps);\n    pairs.set(pairKey, {\n      checkedAt: nowIso,\n      signal,\n      passes: reasons.length === 0,\n      skippedBecause: reasons.join(', '),\n      kalshiTitle: k ? k.title : (r.venue === 'polymarket' ? m.matchedTitle : ''),\n      polymarketTitle: p ? p.title : (r.venue === 'kalshi' ? m.matchedTitle : ''),\n      kalshiYesMid: kMid,\n      polymarketYesMid: pMid,\n      kalshiYesBid: kBid,\n      kalshiYesAsk: kAsk,\n      polymarketYesBid: pBid,\n      polymarketYesAsk: pAsk,\n      gapBps,\n      rawEdgeBps,\n      netEdgeBps,\n      cheaperYesVenue,\n      suggestedTrade,\n      minVolume24hUsd,\n      hoursToClose: hours.length ? Math.min(...hours) : null,\n      closeGapHours: closeGapHours === null ? null : Math.round(closeGapHours * 10) / 10,\n      similarity: num(m.similarityScore),\n      kalshiUrl: k ? k.url : (r.venue === 'polymarket' ? m.matchedUrl : ''),\n      polymarketUrl: p ? p.url : (r.venue === 'kalshi' ? m.matchedUrl : ''),\n      pairKey,\n      dedupeKey: `${pairKey}|${day}|${signal}|${bucket}`,\n    });\n  }\n\n  return [...pairs.values()]\n    .filter((x) => x.passes)\n    .sort((a, b) => (b.netEdgeBps ?? -1e9) - (a.netEdgeBps ?? -1e9) || (b.gapBps ?? 0) - (a.gapBps ?? 0))\n    .map(({ passes, skippedBecause, ...row }) => row);\n}\n\nconst settings = $('Set alert settings').first().json;\nconst rows = scorePairs($input.all().map((item) => item.json), settings, new Date().toISOString());\nreturn rows.map((row) => ({ json: row }));"
+      },
+      "id": "47e56428-fe68-52e9-b8c0-2eef79a4fb35",
+      "name": "Score matched pairs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        880,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "removeItemsSeenInPreviousExecutions",
+        "dedupeValue": "={{ $json.dedupeKey }}",
+        "options": {}
+      },
+      "id": "ac47fd4d-8aab-5438-9d89-c7b953c602e4",
+      "name": "Skip gaps already alerted",
+      "type": "n8n-nodes-base.removeDuplicates",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        280
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Set alert settings').first().json.googleSheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "={{ $('Set alert settings').first().json.sheetTabName }}"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "checkedAt",
+              "displayName": "checkedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "signal",
+              "displayName": "signal",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kalshiTitle",
+              "displayName": "kalshiTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "polymarketTitle",
+              "displayName": "polymarketTitle",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kalshiYesMid",
+              "displayName": "kalshiYesMid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "polymarketYesMid",
+              "displayName": "polymarketYesMid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kalshiYesBid",
+              "displayName": "kalshiYesBid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kalshiYesAsk",
+              "displayName": "kalshiYesAsk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "polymarketYesBid",
+              "displayName": "polymarketYesBid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "polymarketYesAsk",
+              "displayName": "polymarketYesAsk",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "gapBps",
+              "displayName": "gapBps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "rawEdgeBps",
+              "displayName": "rawEdgeBps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "netEdgeBps",
+              "displayName": "netEdgeBps",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "cheaperYesVenue",
+              "displayName": "cheaperYesVenue",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "suggestedTrade",
+              "displayName": "suggestedTrade",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "minVolume24hUsd",
+              "displayName": "minVolume24hUsd",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "hoursToClose",
+              "displayName": "hoursToClose",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "closeGapHours",
+              "displayName": "closeGapHours",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "similarity",
+              "displayName": "similarity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "kalshiUrl",
+              "displayName": "kalshiUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "polymarketUrl",
+              "displayName": "polymarketUrl",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "pairKey",
+              "displayName": "pairKey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "dedupeKey",
+              "displayName": "dedupeKey",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "6ad8dedb-4f02-5024-8cc5-2bcc39d9d025",
+      "name": "Log gaps to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1380,
+        120
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Builds one Slack message for all new gaps in this run, biggest first.\nfunction buildDigest(rows, s) {\n  const pct = (b) => (b === null || b === undefined ? 'n/a' : `${(b / 100).toFixed(1)} pts`);\n  const top = rows.slice(0, s.maxAlertsPerMessage);\n  const lines = top.map((r) => {\n    const head = r.signal === 'EXECUTABLE'\n      ? `:rotating_light: *After-fee edge ${pct(r.netEdgeBps)}*`\n      : `:mag: *Price gap ${pct(r.gapBps)}*`;\n    const prob = (v) => (v === null || v === undefined ? 'n/a' : `${(v * 100).toFixed(1)}%`);\n    const prices = `Kalshi YES ${prob(r.kalshiYesMid)} vs Polymarket YES ${prob(r.polymarketYesMid)}`;\n    const trade = r.suggestedTrade ? `\\n   ${r.suggestedTrade} (raw edge ${pct(r.rawEdgeBps)} before fees)` : '';\n    const vol = r.minVolume24hUsd === null ? '' : ` | smaller 24h volume $${Math.round(r.minVolume24hUsd).toLocaleString('en-US')}`;\n    return `${head}\\n   ${r.kalshiTitle}\\n   ${prices}${vol}${trade}\\n   <${r.kalshiUrl}|Kalshi> | <${r.polymarketUrl}|Polymarket>`;\n  });\n  const more = rows.length > top.length ? `\\n_+${rows.length - top.length} more in the log sheet_` : '';\n  const header = `*Kalshi vs Polymarket: ${rows.length} new gap${rows.length === 1 ? '' : 's'}* (search: \"${s.searchQuery || 'top volume'}\")`;\n  const footer = '\\n_Check both venues\\' resolution rules before trading: similar titles can settle differently._';\n  return { text: `${header}\\n\\n${lines.join('\\n\\n')}${more}${footer}`, gapCount: rows.length };\n}\n\nconst settings = $('Set alert settings').first().json;\nreturn [{ json: buildDigest($input.all().map((item) => item.json), settings) }];"
+      },
+      "id": "15db522f-de67-5292-9884-563beba8d985",
+      "name": "Build Slack message",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1380,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Set alert settings').first().json.slackChannelId }}"
+        },
+        "text": "={{ $json.text }}",
+        "otherOptions": {}
+      },
+      "id": "fcefca44-48eb-5d9e-ae5d-cad521435916",
+      "name": "Send gap alert to Slack",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        1600,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Set alert settings').first().json.slackChannelId }}"
+        },
+        "text": "=:warning: Kalshi vs Polymarket gap check failed: {{ $json.error?.message || JSON.stringify($json.error) }}",
+        "otherOptions": {}
+      },
+      "id": "19561e4d-51b9-5a31-929e-12eb0a387b42",
+      "name": "Warn in Slack if the scrape fails",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.3,
+      "position": [
+        880,
+        500
+      ]
+    }
+  ],
+  "connections": {
+    "Run every hour": {
+      "main": [
+        [
+          {
+            "node": "Set alert settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set alert settings": {
+      "main": [
+        [
+          {
+            "node": "Scrape Kalshi and Polymarket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scrape Kalshi and Polymarket": {
+      "main": [
+        [
+          {
+            "node": "Score matched pairs",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Warn in Slack if the scrape fails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Score matched pairs": {
+      "main": [
+        [
+          {
+            "node": "Skip gaps already alerted",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Skip gaps already alerted": {
+      "main": [
+        [
+          {
+            "node": "Log gaps to Google Sheets",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Build Slack message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Slack message": {
+      "main": [
+        [
+          {
+            "node": "Send gap alert to Slack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "settings": {
+    "executionOrder": "v1"
+  }
+}
